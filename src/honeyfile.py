@@ -54,6 +54,24 @@ def compare(expected: dict[str, object], actual: dict[str, object]) -> list[str]
     return events
 
 
+EVENT_DETAILS = {
+    "deleted": ("critical", "The canary file was deleted or moved away."),
+    "created": ("high", "A file now exists where the baseline recorded none."),
+    "replaced": ("critical", "The canary file was replaced by a different file."),
+    "content_changed": ("critical", "The canary file's content changed."),
+    "metadata_changed": ("high", "The canary file's modification time changed without a content change."),
+}
+
+
+def findings_for(target: Path, events: list[str]) -> list[dict[str, str]]:
+    """Describe each event in the finding shape the other pack tools emit."""
+    findings = []
+    for event in events:
+        severity, message = EVENT_DETAILS.get(event, ("high", f"The canary file reported {event}."))
+        findings.append({"event": event, "severity": severity, "target": target.name, "message": message})
+    return findings
+
+
 def default_state(path: Path) -> Path:
     return path.with_name(path.name + ".dw-honey.json")
 
@@ -113,7 +131,15 @@ def command_status(args: argparse.Namespace) -> int:
     except (OSError, json.JSONDecodeError, KeyError) as exc:
         print(f"Cannot read canary state: {exc}", file=sys.stderr)
         return 2
-    report = {"target": str(args.target), "status": "changed" if events else "intact", "events": events, "actual": actual}
+    report = {
+        "schema": "dispersal-wolves/honeyfile-status/v1",
+        "target": str(args.target),
+        "status": "changed" if events else "intact",
+        "summary": {"events": len(events)},
+        "findings": findings_for(args.target, events),
+        "events": events,
+        "actual": actual,
+    }
     print(json.dumps(report, indent=2) if args.format == "json" else f"{report['status'].upper()}: {args.target}" + (f" ({', '.join(events)})" if events else ""))
     return 1 if events else 0
 
@@ -149,6 +175,7 @@ def command_watch(args: argparse.Namespace) -> int:
                     "time": datetime.now(timezone.utc).isoformat(),
                     "target": args.target.name,
                     "events": events,
+                    "findings": findings_for(args.target, events),
                     "actual": actual,
                 }
                 print(json.dumps(event), flush=True)
