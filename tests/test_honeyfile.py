@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -21,6 +22,31 @@ class HoneyfileTests(unittest.TestCase):
             self.assertEqual(inspect(target, default_state(target))[0], [])
             target.write_text("changed", encoding="utf-8")
             self.assertIn("content_changed", inspect(target, default_state(target))[0])
+
+    def test_status_json_reports_schema_and_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "canary.txt"
+            with redirect_stdout(io.StringIO()):
+                main(["create", str(target)])
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["status", str(target), "--format", "json"]), 0)
+            report = json.loads(stdout.getvalue())
+            self.assertEqual(report["schema"], "dispersal-wolves/honeyfile-status/v1")
+            self.assertEqual((report["status"], report["findings"], report["summary"]), ("intact", [], {"events": 0}))
+
+            target.write_text("changed", encoding="utf-8")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["status", str(target), "--format", "json"]), 1)
+            report = json.loads(stdout.getvalue())
+            self.assertEqual(report["status"], "changed")
+            self.assertIn("content_changed", report["events"])
+            finding = next(item for item in report["findings"] if item["event"] == "content_changed")
+            self.assertEqual(finding["severity"], "critical")
+            self.assertEqual(finding["target"], "canary.txt")
+            self.assertTrue(finding["message"])
+            self.assertEqual(report["summary"], {"events": len(report["events"])})
 
     def test_every_command_and_option_has_help(self):
         parser = build_parser()

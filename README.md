@@ -15,6 +15,12 @@ python src/honeyfile.py create ./important-record.txt
 python src/honeyfile.py watch ./important-record.txt
 ```
 
+`status --format json` prints one JSON document for scripts and Pack Sentinel. It carries a `schema` of `dispersal-wolves/honeyfile-status/v1` and a `findings` list, one entry per event with `event`, `severity`, `target`, and `message`. The exit code is 0 when the canary is intact, 1 when it changed, and 2 on error. Events printed by `watch` carry the same `findings` list.
+
+```console
+python src/honeyfile.py status ./important-record.txt --format json
+```
+
 For a global `honeyfile` command, run `python -m pip install .`.
 
 Run the command with `--help` for every option. The tool works locally, collects no telemetry, and supports machine-readable output where applicable.
